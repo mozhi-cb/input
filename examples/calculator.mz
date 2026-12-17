@@ -1,0 +1,34 @@
+# calculator.mz — two numbers, an operator chosen from a menu, result.
+#
+# Run:
+#   printf '10\n4\nmul\n' | mz run examples/calculator.mz
+import input from "Input"
+
+let a = input.float("First number: ")
+if !a.ok { echo("aborted (" + a.code + ")") } else {
+
+    let b = input.float("Second number: ")
+    if !b.ok { echo("aborted (" + b.code + ")") } else {
+
+        let op = input.choice("Operation: ", ["add", "sub", "mul", "div"])
+        if !op.ok { echo("aborted (" + op.code + ")") } else {
+            let result = 0.0
+            let bad = false
+            if op.value == "add" { result = a.value + b.value }
+            if op.value == "sub" { result = a.value - b.value }
+            if op.value == "mul" { result = a.value * b.value }
+            if op.value == "div" {
+                if b.value == 0.0 {
+                    bad = true
+                    echo("error: division by zero")
+                } else {
+                    result = a.value / b.value
+                }
+            }
+            if !bad {
+                echo(string(a.value) + " " + op.value + " " +
+                     string(b.value) + " = " + string(result))
+            }
+        }
+    }
+}

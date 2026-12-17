@@ -1,0 +1,22 @@
+# interactive_menu.mz — a menu loop that exits cleanly on "Exit" and
+# treats EOF (closed stdin) as a normal quit, never an endless loop.
+#
+# Run:
+#   printf 'Say hello\nExit\n' | mz run examples/interactive_menu.mz
+import input from "Input"
+
+let running = true
+while running {
+    let c = input.choice("Menu: ", ["Say hello", "Say bye", "Exit"])
+    if !c.ok {
+        echo("menu closed (" + c.code + ")")
+        running = false
+    } else {
+        if c.value == "Exit" {
+            echo("goodbye")
+            running = false
+        }
+        if c.value == "Say hello" { echo("hello, world!") }
+        if c.value == "Say bye" { echo("see you") }
+    }
+}

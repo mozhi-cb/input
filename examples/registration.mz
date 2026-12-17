@@ -1,0 +1,27 @@
+# registration.mz — validated sign-up flow: required name, email format,
+# age range, confirmation. Every failure is a result map, never a crash.
+#
+# Run:
+#   printf 'Grace\ngrace@example.com\n30\ny\n' | mz run examples/registration.mz
+import input from "Input"
+
+let name = input.required("Full name: ")
+if !name.ok { echo("invalid: " + name.error) } else {
+
+    let email = input.read_email("Email: ")
+    if !email.ok { echo("invalid: " + email.error) } else {
+
+        let age = input.read_range("Age (13-120): ", 13, 120)
+        if !age.ok { echo("invalid: " + age.error) } else {
+
+            let go = input.confirm("Create account for " + name.value + "? ")
+            if !go.ok { echo("aborted (" + go.code + ")") }
+            else if go.value {
+                echo("registered: " + name.value + " <" + email.value +
+                     "> age " + string(age.value))
+            } else {
+                echo("registration cancelled")
+            }
+        }
+    }
+}

@@ -1,0 +1,41 @@
+# integer.mz — integer parsing: signs, zero, junk, empty, overflow.
+# Stdin fixture: tests/fixtures/integer.in
+import input from "Input"
+
+let a = input.int("Age: ")
+assert(a.ok and a.value == 42, "positive integer")
+
+let b = input.int()
+assert(b.ok and b.value == -7, "negative integer")
+
+let c = input.int()
+assert(c.ok and c.value == 0, "zero")
+
+let d = input.int()
+assert(d.ok and d.value == 99, "explicit plus sign")
+
+let e = input.int()
+assert(e.ok and e.value == 7, "leading zeros accepted")
+
+let f = input.int()
+assert(!f.ok, "trailing junk rejected")
+assert_eq(f.code, "invalid", "junk code")
+
+let g = input.int()
+assert(!g.ok and g.code == "invalid", "42abc rejected (entire string)")
+
+let h = input.int()
+assert(!h.ok and h.code == "invalid", "empty input rejected")
+
+let i = input.int()
+assert(!i.ok and i.code == "invalid", "--5 rejected")
+
+let j = input.int()
+assert(!j.ok, "overflow rejected")
+assert_eq(j.code, "overflow", "overflow code")
+assert_eq(j.error, "int: value does not fit in a 64-bit integer", "overflow message")
+
+let k = input.int()
+assert(!k.ok and k.code == "eof", "EOF after inputs")
+
+echo("integer OK")

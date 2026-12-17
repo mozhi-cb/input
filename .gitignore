@@ -1,0 +1,25 @@
+# Build artifacts (dist/ is NOT ignored: dist/Input.mzx is the
+# committed, verified MZX-only distribution artifact)
+build/
+*.o
+*.so
+
+# CI-generated release products (dist/Input.mzx + .sha256 are committed;
+# the zip/checksums/manifest are produced by scripts/package_release.sh)
+dist/Input.mz.pkg.zip
+dist/checksums-sha256.txt
+dist/release-manifest.json
+
+# Local install state
+.pkg/
+.mozhi/
+pkg.json
+mozhi.lock
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

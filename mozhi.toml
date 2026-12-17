@@ -1,0 +1,43 @@
+[package]
+name = "Input"
+version = "1.0.0"
+description = "Reliable terminal input and validation helpers for Mozhi"
+license = "MIT"
+authors = ["mozhi-cb"]
+type = "library"
+entry = "dist/Input.mzx"
+
+[release]
+enabled = true
+format = "mzx"
+artifact = "Input.mzx"
+install = "binary-only"
+exclude_source = true
+
+[build]
+language = "c"
+workflow = ".github/workflows/release.yml"
+sources = ["module/*.c"]
+include = ["sdk/include"]
+
+[mzx]
+module = "input"
+abi = "1"
+
+[mzx.exports]
+read = 0
+read_line = 0
+int = 0
+float = 0
+bool = 0
+confirm = 0
+choice = 2
+required = 0
+read_default = 2
+read_range = 3
+password = 0
+read_email = 0
+retry = 2
+version = 0
+
+[dependencies]
