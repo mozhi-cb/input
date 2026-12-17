@@ -1,0 +1,36 @@
+# basic.mz — line reading: normal text, spaces, empty, Unicode, long
+# lines, repeated reads and EOF. Stdin fixture: tests/fixtures/basic.in
+import input from "Input"
+
+assert_eq(input.version(), "1.0.0", "version")
+
+let a = input.read("Name: ")
+assert(a.ok, "read 1 ok")
+assert_eq(a.value, "Alice Bob", "spaces inside preserved")
+
+let b = input.read()
+assert(b.ok, "read 2 ok")
+assert_eq(b.value, "  padded value  ", "leading/trailing spaces preserved")
+
+let c = input.read()
+assert(c.ok, "empty line is success, not EOF")
+assert_eq(c.value, "", "empty line value")
+
+let d = input.read("Unicode: ")
+assert(d.ok, "unicode ok")
+assert_eq(d.value, "வணக்கம் mozhi 🌍", "utf-8 round trip")
+
+let e = input.read()
+assert(e.ok, "long line ok")
+assert_eq(len(e.value), 5000, "complete long line, no truncation")
+
+let f = input.read()
+assert(!f.ok, "EOF is a failure")
+assert_eq(f.code, "eof", "EOF code")
+assert_eq(f.error, "read: end of input", "EOF message")
+
+let g = input.read_line()
+assert(!g.ok, "read_line EOF")
+assert_eq(g.code, "eof", "read_line EOF code")
+
+echo("basic OK")

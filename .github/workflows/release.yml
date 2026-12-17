@@ -1,0 +1,191 @@
+# Release — build + full test, then publish the MZX-only GitHub release.
+#
+# Triggers:
+#   - push of a version tag v1.0.0 / vX.Y.Z (tag must equal [package] version)
+#   - workflow_dispatch with a tag input (creates + pushes the tag first)
+#
+# Sequence (nothing is published unless every step passes):
+#   checkout → build Mozhi runtime → validate tag/manifest → run the
+#   complete test suite → package MZX-only assets + SHA256 →
+#   gh release create/upload → verify released assets via the GitHub API
+#   (download back, compare checksums).
+#
+# Permissions: least privilege — read everywhere, write only on the
+# release job (it publishes the release).
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create (example: v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    name: build, test and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out Input
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create and push the tag (workflow_dispatch only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::Invalid tag '$TAG' (expected vX.Y.Z)"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists"; exit 1
+          fi
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Resolve release tag
+        if: github.event_name == 'push'
+        run: echo "TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+
+      - name: Check out the Mozhi runtime (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: crossberry-in/mozhi
+          path: mozhi-src
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev
+
+      - name: Build the Mozhi interpreter
+        run: make -C mozhi-src/interpreter -j"$(nproc)" MOZHI_NATIVE=0
+
+      - name: Validate tag against manifest version
+        run: |
+          python3 - <<'PY'
+          import os, re
+          tag = os.environ["TAG"]
+          text = open("mozhi.toml", encoding="utf-8").read()
+          m = re.search(r'(?ms)^\[package\]\s*$(.*?)(?=^\[|\Z)', text)
+          body = m.group(1)
+          name = re.search(r'(?m)^name\s*=\s*"([^"]+)"', body).group(1)
+          version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', body).group(1)
+          assert tag == "v" + version, f"tag {tag} != manifest version v{version}"
+          assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name)
+          print(f"tag {tag} matches {name} {version}")
+          PY
+
+      - name: Run the complete test suite
+        run: MZ="$PWD/mozhi-src/interpreter/build/mozhi" bash tests/run_tests.sh
+
+      - name: Package MZX-only release assets
+        run: bash scripts/package_release.sh
+
+      - name: Publish GitHub release with verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.TAG }}
+        run: |
+          set -euo pipefail
+          NOTES="$(cat <<'EOF'
+          MZX-only release of the Input package (MZXL v1, ABI 1, linux-x86_64).
+
+          Install:
+              mz i github:mozhi-cb/Input@TAGPLACEHOLDER
+              mz install ./Input.mz.pkg.zip
+
+          Assets:
+          - Input.mzx           verified MZX library container
+          - Input.mzx.sha256    sidecar checksum
+          - Input.mz.pkg.zip    install archive (manifest + container only, no source)
+          - checksums-sha256.txt
+          - release-manifest.json
+          EOF
+          )"
+          NOTES="${NOTES//TAGPLACEHOLDER/$TAG}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/Input.mzx dist/Input.mzx.sha256 \
+              dist/Input.mz.pkg.zip dist/checksums-sha256.txt \
+              dist/release-manifest.json --clobber
+          else
+            gh release create "$TAG" dist/Input.mzx dist/Input.mzx.sha256 \
+              dist/Input.mz.pkg.zip dist/checksums-sha256.txt \
+              dist/release-manifest.json \
+              --title "Input $TAG" --notes "$NOTES" --latest
+          fi
+
+      - name: Verify released assets through the GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.TAG }}
+        run: |
+          set -euo pipefail
+          echo "== release metadata"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq '{tag: .tag_name, name: .name, assets: [.assets[].name]}'
+          # every expected asset must be present
+          for f in Input.mzx Input.mzx.sha256 Input.mz.pkg.zip checksums-sha256.txt release-manifest.json; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[].name" \
+              | grep -qx "$f" || { echo "::error::missing release asset: $f"; exit 1; }
+          done
+          # download the published bytes back and compare with local checksums
+          mkdir -p /tmp/relcheck
+          gh release download "$TAG" --dir /tmp/relcheck --pattern 'Input.mzx' --pattern 'Input.mz.pkg.zip'
+          ( cd dist && sha256sum -c --ignore-missing checksums-sha256.txt )
+          cmp dist/Input.mzx /tmp/relcheck/Input.mzx
+          cmp dist/Input.mz.pkg.zip /tmp/relcheck/Input.mz.pkg.zip
+          echo "== published assets verified against locally built artifacts"
+
+      - name: Real package-manager install + import smoke test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.TAG }}
+        run: |
+          set -euo pipefail
+          MZ="$PWD/mozhi-src/interpreter/build/mozhi"
+          SMOKE="$(mktemp -d)"
+          cat > "$SMOKE/smoke.mz" <<'MZEOF'
+          import input from "Input"
+          let n = input.read("Name: ")
+          if n.ok and input.version() == "1.0.0" {
+              echo("INSTALL_SMOKE_OK " + n.value)
+          } else {
+              echo("INSTALL_SMOKE_FAIL")
+          }
+          MZEOF
+          cd "$SMOKE"
+          "$MZ" i "github:mozhi-cb/Input@$TAG"
+          OUT="$(printf 'remote-install\n' | "$MZ" run smoke.mz 2>&1)"
+          echo "$OUT"
+          printf '%s\n' "$OUT" | grep -q "INSTALL_SMOKE_OK remote-install" \
+            || { echo "::error::post-release install/import smoke test failed"; exit 1; }
+          echo "== $MZ i github:mozhi-cb/Input@$TAG + import verified"
+
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-diagnostics
+          path: |
+            dist/
+            build/
+          if-no-files-found: ignore
+          retention-days: 7

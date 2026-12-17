@@ -1,0 +1,38 @@
+# float.mz — float parsing: decimals, negatives, exponents, junk,
+# NaN/Inf policy, hex rejection. Stdin fixture: tests/fixtures/float.in
+import input from "Input"
+
+let a = input.float("Price: ")
+assert(a.ok and a.value == 2.5, "decimal")
+
+let b = input.float()
+assert(b.ok and b.value == -0.5, "negative decimal")
+
+let c = input.float()
+assert(c.ok and c.value == 1500.0, "exponent notation accepted")
+
+let d = input.float()
+assert(d.ok and d.value == 3.14, "pi digits")
+
+let e = input.float()
+assert(!e.ok and e.code == "invalid", "abc rejected")
+
+let f = input.float()
+assert(!f.ok and f.code == "invalid", "1.5.5 rejected")
+
+let g = input.float()
+assert(!g.ok and g.code == "invalid", "empty rejected")
+
+let h = input.float()
+assert(!h.ok and h.code == "invalid", "nan rejected (not a value)")
+
+let i = input.float()
+assert(!i.ok and i.code == "invalid", "1e400 overflow to inf rejected")
+
+let j = input.float()
+assert(!j.ok and j.code == "invalid", "hex float rejected")
+
+let k = input.float()
+assert(!k.ok and k.code == "eof", "EOF")
+
+echo("float OK")

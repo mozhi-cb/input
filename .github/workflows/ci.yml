@@ -1,0 +1,84 @@
+# CI — build the Mozhi runtime from source, build + verify the MZX
+# container, and run the full test suite (piped-stdin scenarios, PTY
+# password tests, binary-only install, examples).
+#
+# Least privilege: this workflow only reads the repository.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: build + test (linux-x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Input
+        uses: actions/checkout@v4
+
+      - name: Check out the Mozhi runtime (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: crossberry-in/mozhi
+          path: mozhi-src
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev
+
+      - name: Build the Mozhi interpreter (C++17, no Rust needed)
+        run: make -C mozhi-src/interpreter -j"$(nproc)" MOZHI_NATIVE=0
+
+      - name: Show runtime version
+        run: ./mozhi-src/interpreter/build/mozhi --version
+
+      - name: Validate manifest shape (name/version/entry/exports)
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          text = open("mozhi.toml", encoding="utf-8").read()
+          def sec(name):
+              m = re.search(r"(?ms)^\[" + re.escape(name) + r"\]\s*$(.*?)(?=^\[|\Z)", text)
+              return m.group(1) if m else ""
+          pkg = sec("package")
+          def kv(body, key):
+              m = re.search(r'(?m)^' + key + r'\s*=\s*"([^"]*)"', body)
+              return m.group(1) if m else ""
+          name, version, entry = kv(pkg, "name"), kv(pkg, "version"), kv(pkg, "entry")
+          assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name), f"bad name {name!r}"
+          assert re.fullmatch(r"\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?", version), f"bad version {version!r}"
+          assert entry.endswith(".mzx"), f"entry must be an .mzx path, got {entry!r}"
+          exports = dict(re.findall(r'(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\d+)', sec("mzx.exports")))
+          assert len(exports) == 14, f"expected 14 exports, got {len(exports)}"
+          print(f"manifest OK: {name} {version} entry={entry} exports={len(exports)}")
+          PY
+
+      - name: Build, verify and test
+        run: MZ="$PWD/mozhi-src/interpreter/build/mozhi" bash tests/run_tests.sh
+
+      - name: Package release assets (dry run, not published)
+        run: bash scripts/package_release.sh
+
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-diagnostics
+          path: |
+            build/
+            dist/
+            mozhi-src/interpreter/build/mozhi
+          if-no-files-found: ignore
+          retention-days: 7

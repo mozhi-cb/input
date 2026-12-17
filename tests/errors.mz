@@ -1,0 +1,72 @@
+# errors.mz — EOF on every reader, argument validation, import forms.
+# Stdin fixture: tests/fixtures/errors.in (empty: first read hits EOF)
+import Input
+import input from "Input"
+
+assert_eq(Input.version(), "1.0.0", "namespace import by package name")
+assert_eq(input.version(), "1.0.0", "alias import")
+
+let a = input.read()
+assert(!a.ok and a.code == "eof", "read EOF")
+
+let b = input.read_line()
+assert(!b.ok and b.code == "eof", "read_line EOF")
+
+let c = input.int()
+assert(!c.ok and c.code == "eof", "int EOF")
+
+let d = input.float()
+assert(!d.ok and d.code == "eof", "float EOF")
+
+let e = input.bool()
+assert(!e.ok and e.code == "eof", "bool EOF")
+
+let f = input.confirm("Go? ")
+assert(!f.ok and f.code == "eof", "confirm EOF")
+
+let g = input.choice("Pick: ", ["a", "b"])
+assert(!g.ok and g.code == "eof", "choice EOF")
+
+let h = input.required()
+assert(!h.ok and h.code == "eof", "required EOF")
+
+let i = input.read_default("X: ", "d")
+assert(!i.ok and i.code == "eof", "read_default EOF")
+
+let j = input.read_range("X: ", 1, 5)
+assert(!j.ok and j.code == "eof", "read_range EOF")
+
+let k = input.read_email()
+assert(!k.ok and k.code == "eof", "read_email EOF")
+
+let l = input.retry("X: ", "int")
+assert(!l.ok and l.code == "eof", "retry EOF")
+
+let m = input.password()
+assert(!m.ok and m.code == "terminal", "password refuses non-TTY stdin")
+
+let n = input.read(123)
+assert(!n.ok and n.code == "args", "non-string prompt rejected")
+
+let o = input.read("a", "b")
+assert(!o.ok and o.code == "args", "too many arguments rejected")
+
+let p = input.read_line("extra")
+assert(!p.ok and p.code == "args", "read_line takes no prompt")
+
+let q = input.choice(1, ["a"])
+assert(!q.ok and q.code == "args", "choice prompt must be a string")
+
+let r = input.choice("P: ", "nope")
+assert(!r.ok and r.code == "args", "choice options must be an array")
+
+let s = input.read_default("X: ", "d", "extra")
+assert(!s.ok and s.code == "args", "read_default rejects extra arguments")
+
+let t = input.read_range("X: ", 1.5, 5)
+assert(!t.ok and t.code == "args", "range bounds must be integers")
+
+let u = input.retry("X: ", 5)
+assert(!u.ok and u.code == "args", "validator must be a string")
+
+echo("errors OK")

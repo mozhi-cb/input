@@ -1,0 +1,44 @@
+# choice.mz — menus and confirmations: exact/case-insensitive/index
+# selection, bounded invalid retries, confirm yes/no, EOF safety.
+# Stdin fixture: tests/fixtures/choice.in
+import input from "Input"
+
+let c1 = input.choice("Pick: ", ["red", "green", "blue"])
+assert(c1.ok and c1.value == "green", "exact string selection")
+
+let c2 = input.choice("Pick: ", ["red", "green", "blue"])
+assert(c2.ok and c2.value == "blue", "second exact string")
+
+let c3 = input.choice("Pick: ", ["red", "green", "blue"])
+assert(c3.ok and c3.value == "red", "case-insensitive selection")
+
+let c4 = input.choice("Pick: ", ["red", "green", "blue"])
+assert(!c4.ok, "5 invalid selections do not loop forever")
+assert_eq(c4.code, "invalid", "bounded invalid code")
+assert_eq(c4.error, "choice: no valid selection after 5 attempts", "bounded message")
+
+let c5 = input.choice("Pick: ", ["red", "green", "blue"])
+assert(c5.ok and c5.value == "red", "1-based index selection")
+
+let n1 = input.confirm("Continue? ")
+assert(n1.ok and n1.value == true, "confirm yes")
+
+let n2 = input.confirm("Continue? ")
+assert(n2.ok and n2.value == false, "confirm recovers from invalid answer")
+
+let n3 = input.confirm("Continue? ")
+assert(n3.ok and n3.value == true, "confirm yes again")
+
+let n4 = input.confirm("Continue? ")
+assert(!n4.ok and n4.code == "eof", "confirm EOF")
+
+let c6 = input.choice("Pick: ", ["red", "green", "blue"])
+assert(!c6.ok and c6.code == "eof", "choice EOF")
+
+let e1 = input.choice("Empty: ", [])
+assert(!e1.ok and e1.code == "options", "empty options rejected")
+
+let e2 = input.choice("Bad: ", ["a", 1])
+assert(!e2.ok and e2.code == "args", "non-string option rejected")
+
+echo("choice OK")

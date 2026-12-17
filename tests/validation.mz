@@ -1,0 +1,69 @@
+# validation.mz — required, defaults, ranges, email and bounded retry.
+# Stdin fixture: tests/fixtures/validation.in
+import input from "Input"
+
+let r1 = input.required("Name: ")
+assert(r1.ok and r1.value == "keep me", "required keeps raw input")
+
+let r2 = input.required()
+assert(!r2.ok and r2.code == "empty", "empty rejected")
+
+let r3 = input.required()
+assert(!r3.ok and r3.code == "empty", "whitespace-only rejected")
+
+let r4 = input.read_default("City: ", "Chennai")
+assert(r4.ok and r4.value == "Chennai", "empty line -> string default")
+
+let r5 = input.read_default("City: ", "Chennai")
+assert(r5.ok and r5.value == "  x  ", "non-empty keeps raw line")
+
+let r6 = input.read_range("N: ", 1, 10)
+assert(r6.ok and r6.value == 5, "in range")
+
+let r7 = input.read_range("N: ", 1, 10)
+assert(!r7.ok and r7.code == "range", "above max")
+assert_eq(r7.error, "read_range: value 99 is outside [1, 10]", "range message")
+
+let r8 = input.read_range("N: ", 1, 10)
+assert(!r8.ok and r8.code == "range", "below min")
+
+let r9 = input.read_range("N: ", 1, 10)
+assert(!r9.ok and r9.code == "invalid", "non-integer in range read")
+
+let r10 = input.read_range("N: ", 10, 1)
+assert(!r10.ok and r10.code == "args", "min > max is an args error (no read)")
+
+let r11 = input.read_email("Mail: ")
+assert(r11.ok and r11.value == "user@example.com", "basic email accepted")
+
+let r12 = input.read_email()
+assert(!r12.ok and r12.code == "invalid", "double @@ rejected")
+
+let r13 = input.read_email()
+assert(!r13.ok and r13.code == "invalid", "domain without dot rejected")
+
+let r14 = input.retry("N: ", "int", 3)
+assert(r14.ok and r14.value == 17, "retry int first try")
+
+let r15 = input.retry("N: ", "int", 3)
+assert(r15.ok and r15.value == 42, "retry int after 2 failures")
+
+let r16 = input.retry("Mail: ", "email")
+assert(r16.ok and r16.value == "a@b.co", "retry email default attempts")
+
+let r17 = input.retry("X: ", "required", 1)
+assert(r17.ok and r17.value == "ok", "retry required single attempt")
+
+let r18 = input.read_default("N: ", 7)
+assert(r18.ok and r18.value == 7, "empty line -> int default")
+
+let r19 = input.read_default("N: ", 7)
+assert(!r19.ok and r19.code == "eof", "EOF is not the default")
+
+let r20 = input.retry("N: ", "bogus")
+assert(!r20.ok and r20.code == "args", "unknown validator rejected")
+
+let r21 = input.retry("N: ", "int", 0)
+assert(!r21.ok and r21.code == "args", "attempts 0 rejected")
+
+echo("validation OK")

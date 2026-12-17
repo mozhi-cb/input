@@ -1,0 +1,34 @@
+# boolean.mz — bool parsing: accepted words, case-insensitivity,
+# unknown values and empty input. Stdin fixture: tests/fixtures/boolean.in
+import input from "Input"
+
+let a = input.bool("Enable? ")
+assert(a.ok and a.value == true, "true")
+
+let b = input.bool()
+assert(b.ok and b.value == false, "FALSE (case-insensitive)")
+
+let c = input.bool()
+assert(c.ok and c.value == true, "yes")
+
+let d = input.bool()
+assert(d.ok and d.value == false, "No")
+
+let e = input.bool()
+assert(e.ok and e.value == true, "y")
+
+let f = input.bool()
+assert(f.ok and f.value == false, "N")
+
+let g = input.bool()
+assert(!g.ok, "maybe rejected")
+assert_eq(g.code, "invalid", "invalid code")
+assert_eq(g.error, "bool: expected one of: true, false, yes, no, y, n", "bool message")
+
+let h = input.bool()
+assert(!h.ok and h.code == "invalid", "empty rejected, not guessed")
+
+let i = input.bool()
+assert(!i.ok and i.code == "eof", "EOF")
+
+echo("boolean OK")

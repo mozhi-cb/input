@@ -1,0 +1,30 @@
+# basic.mz — quick start: read text, an integer, a float and a boolean.
+#
+# Run (after installing the package, see README):
+#   printf 'Ada\n36\n19.99\ntrue\ny\n' | mz run examples/basic.mz
+import input from "Input"
+
+let name = input.read("Enter your name: ")
+if !name.ok { echo("aborted (" + name.code + ")") } else {
+
+    let age = input.int("Enter your age: ")
+    if !age.ok { echo("aborted (" + age.code + ")") } else {
+
+        let price = input.float("Enter price: ")
+        if !price.ok { echo("aborted (" + price.code + ")") } else {
+
+            let enabled = input.bool("Enable feature? ")
+            if !enabled.ok { echo("aborted (" + enabled.code + ")") } else {
+
+                let go = input.confirm("Continue? ")
+                if go.ok and go.value {
+                    echo("Hello " + name.value + ", age " + string(age.value))
+                    echo("Price: " + string(price.value) +
+                         "  feature: " + string(enabled.value))
+                } else {
+                    echo("Cancelled.")
+                }
+            }
+        }
+    }
+}
